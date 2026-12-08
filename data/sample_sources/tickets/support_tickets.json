@@ -1,0 +1,32 @@
+{
+  "tickets": [
+    {
+      "ticket_id": "SUP-1042",
+      "subject": "429 Rate Limit Errors During Nightly ETL Sync",
+      "status": "resolved",
+      "priority": "high",
+      "product_area": "api",
+      "tags": ["rate-limit", "etl", "429"],
+      "updated_at": "2026-11-28T14:20:00Z",
+      "description": "Customer jane.doe@acmecorp.com reported HTTP 429 errors when polling /v2/events using key sk-prod-demo1234567890abcdef. Phone contact: 415-555-0199.",
+      "resolution": "Switched customer from 1-second polling to the bulk /v2/events/export endpoint and enabled Retry-After backoff. Rate limit tier upgraded to Growth (1,200 req/min).",
+      "comments": [
+        {
+          "role": "support_engineer",
+          "body": "Recommended batching requests and respecting the Retry-After header."
+        }
+      ]
+    },
+    {
+      "ticket_id": "SUP-1089",
+      "subject": "Webhook Signature Mismatch Behind Reverse Proxy",
+      "status": "resolved",
+      "priority": "normal",
+      "product_area": "billing",
+      "tags": ["webhooks", "hmac", "signature"],
+      "updated_at": "2026-12-01T09:15:00Z",
+      "description": "Webhook signature verification failed when validating X-Acme-Signature in Express middleware.",
+      "resolution": "Express JSON body-parser mutated raw bytes before HMAC calculation. Reading the raw request buffer fixed signature verification."
+    }
+  ]
+}

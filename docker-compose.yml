@@ -1,0 +1,120 @@
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.10.3-python3.12
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://raguser:ragpass@postgres:5432/airflow
+    AIRFLOW__CORE__FERNET_KEY: ''
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'false'
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__API__AUTH_BACKENDS: 'airflow.api.auth.backend.basic_auth'
+    RAG_PROJECT_ROOT: /opt/airflow/project
+    PYTHONPATH: /opt/airflow/project
+    STORE_BACKEND: postgres
+    DATABASE_URL: postgresql://raguser:ragpass@postgres:5432/rag_feature_store
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+    OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
+    EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+    CHAT_PROVIDER: ${CHAT_PROVIDER:-openai}
+    _PIP_ADDITIONAL_REQUIREMENTS: "beautifulsoup4 httpx numpy openai pgvector psycopg[binary] pydantic pydantic-settings python-dotenv tiktoken"
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - .:/opt/airflow/project
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: rag-pgvector
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-raguser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ragpass}
+      POSTGRES_DB: ${POSTGRES_DB:-rag_feature_store}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/00_init_databases.sh:/docker-entrypoint-initdb.d/00_init_databases.sh:ro
+      - ./sql/init_pgvector.sql:/opt/sql/init_pgvector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U raguser -d rag_feature_store"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  airflow-init:
+    <<: *airflow-common
+    container_name: rag-airflow-init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate &&
+        airflow users create \
+          --username admin \
+          --firstname Data \
+          --lastname Engineer \
+          --role Admin \
+          --email admin@example.com \
+          --password admin || true
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: rag-airflow-webserver
+    command: webserver
+    ports:
+      - "8080:8080"
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: rag-airflow-scheduler
+    command: scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  bot-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rag-bot-api
+    environment:
+      STORE_BACKEND: postgres
+      DATABASE_URL: postgresql://raguser:ragpass@postgres:5432/rag_feature_store
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      OPENAI_CHAT_MODEL: ${OPENAI_CHAT_MODEL:-gpt-4o-mini}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      CHAT_PROVIDER: ${CHAT_PROVIDER:-openai}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rag-dashboard
+    command: streamlit run src/dashboard/app.py --server.port 8501 --server.address 0.0.0.0
+    environment:
+      STORE_BACKEND: postgres
+      DATABASE_URL: postgresql://raguser:ragpass@postgres:5432/rag_feature_store
+      API_BASE_URL: http://bot-api:8000
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      CHAT_PROVIDER: ${CHAT_PROVIDER:-openai}
+    ports:
+      - "8501:8501"
+    depends_on:
+      - bot-api
+
+volumes:
+  pgdata:

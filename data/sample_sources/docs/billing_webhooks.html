@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Billing Webhooks & Retry Policy</title></head>
+<body>
+  <nav>Docs Home | Pricing | Status</nav>
+  <main>
+    <h1>Billing Webhooks &amp; Retry Policy</h1>
+    <p>AcmeCloud emits signed webhook events for invoice generation, subscription upgrades, and payment failures.</p>
+    <h2>Signature Verification</h2>
+    <p>Every webhook includes an <code>X-Acme-Signature</code> HMAC-SHA256 header. Verify the signature against your endpoint signing secret before processing.</p>
+    <h2>Exponential Backoff Retries</h2>
+    <ul>
+      <li>Failed deliveries (HTTP 5xx or timeout after 5 seconds) are retried up to <strong>6 times</strong> over 24 hours.</li>
+      <li>Endpoints returning HTTP <code>410 Gone</code> are automatically disabled.</li>
+    </ul>
+  </main>
+  <footer>Copyright AcmeCloud Inc.</footer>
+</body>
+</html>
